@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  docker-smoke-test:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the whole system
+        run: docker compose up -d --build --wait
+      - name: Place an order through the gateway
+        run: |
+          curl -fsS -X POST localhost:8080/api/orders/orders \
+            -H "x-api-key: dev-key" -H "content-type: application/json" \
+            -d '{"customerId":"ci","items":[{"productId":"kb-01","quantity":1}]}'
+          curl -fsS localhost:8080/health/all
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs
+      - run: docker compose down

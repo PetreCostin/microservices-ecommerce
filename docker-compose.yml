@@ -1,0 +1,39 @@
+x-service: &service
+  build: .
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD-SHELL", "wget -qO- http://localhost:$${PORT}/health || exit 1"]
+    interval: 10s
+    timeout: 2s
+    retries: 3
+
+services:
+  catalog:
+    <<: *service
+    environment: { SERVICE: catalog, PORT: "4001" }
+
+  inventory:
+    <<: *service
+    environment: { SERVICE: inventory, PORT: "4002" }
+
+  orders:
+    <<: *service
+    environment:
+      SERVICE: orders
+      PORT: "4003"
+      CATALOG_URL: http://catalog:4001
+      INVENTORY_URL: http://inventory:4002
+    depends_on: [catalog, inventory]
+
+  gateway:
+    <<: *service
+    environment:
+      SERVICE: gateway
+      PORT: "8080"
+      API_KEYS: dev-key
+      CATALOG_URL: http://catalog:4001
+      INVENTORY_URL: http://inventory:4002
+      ORDERS_URL: http://orders:4003
+    ports:
+      - "8080:8080" # the only port exposed to the outside world
+    depends_on: [catalog, inventory, orders]
